@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AeroOBD Cockpit</string>
+    <string name="title_activity_main">AeroOBD Cockpit</string>
+    <string name="package_name">com.aeroobd.cockpit</string>
+    <string name="custom_url_scheme">com.aeroobd.cockpit</string>
+</resources>

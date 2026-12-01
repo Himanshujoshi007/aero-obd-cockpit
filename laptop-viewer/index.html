@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AeroOBD Laptop Telemetry Viewer — Tata Nano 2013</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body {
+      background: #000000;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif;
+    }
+    .glass-3d {
+      background: linear-gradient(145deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02) 55%, rgba(0,0,0,0.88));
+      backdrop-filter: blur(26px) saturate(160%);
+      -webkit-backdrop-filter: blur(26px) saturate(160%);
+      border: 1px solid rgba(255,255,255,0.15);
+      box-shadow: 0 20px 48px -14px rgba(0,0,0,0.95), inset 0 1px 1px rgba(255,255,255,0.24);
+    }
+    .leaflet-container { background: #000000 !important; }
+    .dark-map-tiles { filter: invert(100%) hue-rotate(180deg) brightness(86%) contrast(98%) saturate(70%); }
+  </style>
+</head>
+<body class="min-h-screen bg-black text-white p-4 md:p-8">
+  <div class="max-w-7xl mx-auto space-y-6">
+    <!-- Header -->
+    <header class="glass-3d rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <div class="text-xs uppercase tracking-[0.22em] text-cyan-300 font-bold">
+          AeroOBD Laptop Analytics • Standalone Web Viewer
+        </div>
+        <h1 class="text-2xl font-black mt-1" id="vehicle-title">Tata Nano 2013 Petrol — Trip &amp; Telemetry Inspector</h1>
+        <p class="text-xs text-white/55 mt-0.5" id="export-meta">
+          Import the .json file exported from your Android AeroOBD APK to inspect routes, fuel usage &amp; fault codes.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <label class="cursor-pointer px-4 py-2.5 rounded-2xl bg-cyan-500/25 border border-cyan-400/50 text-xs font-bold text-cyan-100 hover:bg-cyan-500/35 transition">
+          Import Phone Export (.json)
+          <input id="file-input" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="demo-btn" type="button" class="px-4 py-2.5 rounded-2xl bg-white/10 border border-white/15 text-xs font-semibold hover:bg-white/20 transition">
+          Load Sample Drive
+        </button>
+      </div>
+    </header>
+
+    <!-- Summary KPIs -->
+    <section class="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div class="glass-3d rounded-3xl p-4">
+        <div class="text-[11px] text-white/50 uppercase">Total Trips</div>
+        <div id="sum-trips" class="text-2xl font-black tabular-nums mt-1">0</div>
+      </div>
+      <div class="glass-3d rounded-3xl p-4">
+        <div class="text-[11px] text-white/50 uppercase">Total Distance</div>
+        <div id="sum-dist" class="text-2xl font-black tabular-nums mt-1 text-cyan-300">0.0 km</div>
+      </div>
+      <div class="glass-3d rounded-3xl p-4">
+        <div class="text-[11px] text-white/50 uppercase">Fuel Consumed</div>
+        <div id="sum-fuel" class="text-2xl font-black tabular-nums mt-1 text-amber-300">0.00 L</div>
+      </div>
+      <div class="glass-3d rounded-3xl p-4">
+        <div class="text-[11px] text-white/50 uppercase">Overall Average</div>
+        <div id="sum-avg" class="text-2xl font-black tabular-nums mt-1 text-emerald-300">— km/L</div>
+      </div>
+      <div class="glass-3d rounded-3xl p-4">
+        <div class="text-[11px] text-white/50 uppercase">Logged DTCs</div>
+        <div id="sum-dtc" class="text-2xl font-black tabular-nums mt-1 text-rose-300">0</div>
+      </div>
+    </section>
+
+    <!-- Main Split: Trips List + Map Replay -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Left: Trips & DTCs -->
+      <div class="lg:col-span-4 space-y-4">
+        <div class="glass-3d rounded-3xl p-4">
+          <h2 class="text-sm font-bold mb-3">Recorded Drives</h2>
+          <div id="trip-list" class="space-y-2 max-h-[340px] overflow-y-auto pr-1 text-xs text-white/60">
+            No file loaded yet.
+          </div>
+        </div>
+
+        <div class="glass-3d rounded-3xl p-4">
+          <h2 class="text-sm font-bold mb-3 text-rose-300">Fault Code (DTC) Log</h2>
+          <div id="dtc-list" class="space-y-2 max-h-[220px] overflow-y-auto pr-1 text-xs text-white/60">
+            No fault codes in export.
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Map & Time-Travel Replay -->
+      <div class="lg:col-span-8 glass-3d rounded-3xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="active-trip-title" class="text-base font-bold">Select a drive to replay</h2>
+            <p id="active-trip-sub" class="text-xs text-white/55">GPS Route + Per-Second Telemetry</p>
+          </div>
+          <div id="active-coords" class="px-3 py-1 rounded-full bg-white/10 text-[11px] font-mono text-cyan-200">
+            —, —
+          </div>
+        </div>
+
+        <div id="map" class="h-80 w-full rounded-2xl border border-white/15 overflow-hidden"></div>
+
+        <!-- Scrubber -->
+        <div class="flex items-center gap-3">
+          <button id="play-btn" type="button" class="px-4 py-2 rounded-full bg-cyan-500/25 border border-cyan-400/40 text-xs font-bold">
+            Play
+          </button>
+          <input id="scrubber" type="range" min="0" max="0" value="0" class="flex-1 accent-cyan-400" />
+          <span id="scrub-time" class="text-xs font-mono text-white/60 tabular-nums">—</span>
+        </div>
+
+        <!-- Instant Snapshot at Scrubber Position -->
+        <div class="grid grid-cols-3 md:grid-cols-6 gap-2.5 text-center">
+          <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-2.5">
+            <div class="text-[10px] text-white/50">SPEED</div>
+            <div id="pt-speed" class="text-base font-bold tabular-nums mt-0.5">—</div>
+          </div>
+          <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-2.5">
+            <div class="text-[10px] text-white/50">RPM</div>
+            <div id="pt-rpm" class="text-base font-bold tabular-nums mt-0.5">—</div>
+          </div>
+          <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-2.5">
+            <div class="text-[10px] text-white/50">COOLANT</div>
+            <div id="pt-temp" class="text-base font-bold tabular-nums mt-0.5">—</div>
+          </div>
+          <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-2.5">
+            <div class="text-[10px] text-white/50">MAP / PSI</div>
+            <div id="pt-psi" class="text-base font-bold tabular-nums mt-0.5">—</div>
+          </div>
+          <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-2.5">
+            <div class="text-[10px] text-white/50">O2 B1S1</div>
+            <div id="pt-o2" class="text-base font-bold tabular-nums mt-0.5 text-indigo-300">—</div>
+          </div>
+          <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-2.5">
+            <div class="text-[10px] text-white/50">ECONOMY</div>
+            <div id="pt-econ" class="text-base font-bold tabular-nums mt-0.5 text-emerald-300">—</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let bundle = null;
+    let activePoints = [];
+    let map = null;
+    let routeLine = null;
+    let carMarker = null;
+    let playTimer = null;
+
+    function initMap() {
+      if (map) return;
+      map = L.map('map', { zoomControl: true, attributionControl: false }).setView([23.0225, 72.5714], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        className: 'dark-map-tiles',
+        maxZoom: 19,
+      }).addTo(map);
+    }
+
+    function renderPoint(idx) {
+      const pt = activePoints[idx];
+      if (!pt) return;
+      document.getElementById('scrub-time').textContent = new Date(pt.timestamp).toLocaleTimeString();
+      document.getElementById('pt-speed').textContent = `${pt.speedKmh} km/h`;
+      document.getElementById('pt-rpm').textContent = `${pt.rpm}`;
+      document.getElementById('pt-temp').textContent = `${pt.coolantTempC}°C`;
+      document.getElementById('pt-psi').textContent = `${Number(pt.psi).toFixed(1)} PSI`;
+      document.getElementById('pt-o2').textContent = pt.o2B1S1V != null ? `${Number(pt.o2B1S1V).toFixed(2)}V` : '—';
+      document.getElementById('pt-econ').textContent = pt.instantFuelKmPerL > 0 ? `${Number(pt.instantFuelKmPerL).toFixed(1)} km/L` : 'Idle';
+
+      if (pt.lat != null && pt.lng != null) {
+        document.getElementById('active-coords').textContent = `${pt.lat.toFixed(5)}, ${pt.lng.toFixed(5)}`;
+        if (carMarker) carMarker.setLatLng([pt.lat, pt.lng]);
+      }
+    }
+
+    function selectTrip(trip) {
+      if (playTimer) { clearInterval(playTimer); playTimer = null; document.getElementById('play-btn').textContent = 'Play'; }
+      initMap();
+      activePoints = trip.telemetry || [];
+      document.getElementById('active-trip-title').textContent = trip.name;
+      document.getElementById('active-trip-sub').textContent =
+        `${trip.distanceKm.toFixed(2)} km • ${trip.fuelUsedL.toFixed(2)} L • Avg ${trip.avgKmPerL.toFixed(1)} km/L • Max ${trip.maxSpeedKmh} km/h`;
+
+      if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+      if (carMarker) { map.removeLayer(carMarker); carMarker = null; }
+
+      const gpsPts = activePoints.filter(p => p.lat != null && p.lng != null);
+      if (gpsPts.length > 0) {
+        const latLngs = gpsPts.map(p => [p.lat, p.lng]);
+        routeLine = L.polyline(latLngs, { color: '#22d3ee', weight: 4, opacity: 0.9 }).addTo(map);
+        carMarker = L.circleMarker(latLngs[0], { radius: 8, color: '#fff', weight: 2, fillColor: '#38bdf8', fillOpacity: 1 }).addTo(map);
+        map.fitBounds(routeLine.getBounds(), { padding: [24, 24] });
+      }
+
+      const scrubber = document.getElementById('scrubber');
+      scrubber.max = Math.max(0, activePoints.length - 1);
+      scrubber.value = 0;
+      if (activePoints.length > 0) renderPoint(0);
+    }
+
+    function loadBundle(data) {
+      bundle = data;
+      const trips = data.trips || [];
+      const dtcs = data.dtcHistory || [];
+      if (data.profile?.name) {
+        document.getElementById('vehicle-title').textContent = `${data.profile.name} — Laptop Telemetry`;
+      }
+      if (data.exportedAt) {
+        document.getElementById('export-meta').textContent = `Exported ${new Date(data.exportedAt).toLocaleString()}`;
+      }
+
+      const totalDist = trips.reduce((a, t) => a + (t.distanceKm || 0), 0);
+      const totalFuel = trips.reduce((a, t) => a + (t.fuelUsedL || 0), 0);
+      document.getElementById('sum-trips').textContent = trips.length;
+      document.getElementById('sum-dist').textContent = `${totalDist.toFixed(1)} km`;
+      document.getElementById('sum-fuel').textContent = `${totalFuel.toFixed(2)} L`;
+      document.getElementById('sum-avg').textContent = totalFuel > 0 ? `${(totalDist / totalFuel).toFixed(1)} km/L` : '—';
+      document.getElementById('sum-dtc').textContent = dtcs.length;
+
+      const tripListEl = document.getElementById('trip-list');
+      tripListEl.innerHTML = '';
+      if (trips.length === 0) {
+        tripListEl.textContent = 'No trips in this export.';
+      } else {
+        trips.forEach((t) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left rounded-2xl bg-white/[0.04] hover:bg-white/10 border border-white/10 p-3 transition';
+          btn.innerHTML = `<div class="font-bold text-white">${t.name}</div>
+            <div class="text-[11px] text-white/55 mt-0.5">${new Date(t.startTime).toLocaleString()}</div>
+            <div class="text-[11px] text-cyan-300 mt-1">${t.distanceKm.toFixed(2)} km • ${t.fuelUsedL.toFixed(2)} L • ${t.avgKmPerL.toFixed(1)} km/L</div>`;
+          btn.onclick = () => selectTrip(t);
+          tripListEl.appendChild(btn);
+        });
+        selectTrip(trips[0]);
+      }
+
+      const dtcListEl = document.getElementById('dtc-list');
+      dtcListEl.innerHTML = '';
+      if (dtcs.length === 0) {
+        dtcListEl.textContent = 'No fault codes recorded.';
+      } else {
+        dtcs.forEach((d) => {
+          const div = document.createElement('div');
+          div.className = 'rounded-2xl bg-rose-500/10 border border-rose-500/30 p-2.5';
+          div.innerHTML = `<div class="font-bold text-rose-300">${d.code} — ${d.title}</div>
+            <div class="text-[10px] text-white/55 mt-0.5">${new Date(d.detectedAt).toLocaleString()} • ${d.coolantTempC}°C</div>`;
+          dtcListEl.appendChild(div);
+        });
+      }
+    }
+
+    document.getElementById('file-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          loadBundle(JSON.parse(reader.result));
+        } catch {
+          alert('Invalid AeroOBD JSON file.');
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('scrubber').addEventListener('input', (e) => {
+      renderPoint(Number(e.target.value));
+    });
+
+    document.getElementById('play-btn').addEventListener('click', () => {
+      if (activePoints.length <= 1) return;
+      const btn = document.getElementById('play-btn');
+      const scrubber = document.getElementById('scrubber');
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+        btn.textContent = 'Play';
+        return;
+      }
+      btn.textContent = 'Pause';
+      playTimer = setInterval(() => {
+        const next = Number(scrubber.value) + 1;
+        if (next >= activePoints.length) {
+          clearInterval(playTimer);
+          playTimer = null;
+          btn.textContent = 'Play';
+          return;
+        }
+        scrubber.value = next;
+        renderPoint(next);
+      }, 200);
+    });
+
+    document.getElementById('demo-btn').addEventListener('click', () => {
+      const now = Date.now();
+      const pts = Array.from({ length: 60 }, (_, i) => {
+        const spd = Math.round(25 + 22 * Math.sin(i * 0.15));
+        return {
+          timestamp: now - (60 - i) * 5000,
+          lat: 23.0225 + i * 0.0004,
+          lng: 72.5714 + Math.sin(i * 0.12) * 0.0006,
+          speedKmh: spd,
+          rpm: 1100 + spd * 45,
+          coolantTempC: Math.min(92, 68 + Math.round(i * 0.4)),
+          psi: -6.2,
+          o2B1S1V: Number((0.45 + 0.35 * Math.sin(i)).toFixed(2)),
+          instantFuelKmPerL: 21.4,
+        };
+      });
+      loadBundle({
+        exportedAt: new Date().toISOString(),
+        profile: { name: 'Tata Nano 2013 (624cc Petrol)' },
+        dtcHistory: [{ code: 'P0106', title: 'MAP Sensor Range/Performance', detectedAt: now - 120000, coolantTempC: 88 }],
+        trips: [{
+          id: 'sample',
+          name: 'Sample Nano City Drive',
+          startTime: pts[0].timestamp,
+          endTime: pts[pts.length - 1].timestamp,
+          distanceKm: 4.85,
+          fuelUsedL: 0.23,
+          avgKmPerL: 21.1,
+          maxSpeedKmh: 47,
+          telemetry: pts,
+        }],
+      });
+    });
+
+    initMap();
+  </script>
+</body>
+</html>
