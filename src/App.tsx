@@ -572,7 +572,11 @@ export function App() {
       return;
     }
     if (connectionMode === 'disconnected') {
-      startSimulator();
+      if (Capacitor.isNativePlatform()) {
+        void openBluetoothPicker();
+      } else {
+        startSimulator();
+      }
     } else {
       startTripRecording();
       setStatusMessage('Recording GPS & OBD telemetry…');
@@ -759,7 +763,7 @@ export function App() {
                 <Moon className="w-3.5 h-3.5" />
               </button>
 
-              {connectionMode === 'disconnected' && (
+              {connectionMode === 'disconnected' && !Capacitor.isNativePlatform() && (
                 <button
                   type="button"
                   onClick={startSimulator}
@@ -939,13 +943,15 @@ export function App() {
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={startSimulator}
-                  className="mt-3 w-full rounded-2xl bg-cyan-500/20 border border-cyan-300/35 py-2.5 text-xs font-semibold text-cyan-100"
-                >
-                  Run Driving Simulator Instead
-                </button>
+                {!Capacitor.isNativePlatform() && (
+                  <button
+                    type="button"
+                    onClick={startSimulator}
+                    className="mt-3 w-full rounded-2xl bg-cyan-500/20 border border-cyan-300/35 py-2.5 text-xs font-semibold text-cyan-100"
+                  >
+                    Run Driving Simulator Instead
+                  </button>
+                )}
               </Glass3DCard>
             </motion.div>
           </motion.div>

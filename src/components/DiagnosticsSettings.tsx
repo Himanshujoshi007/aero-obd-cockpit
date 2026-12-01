@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   AlertTriangle,
   BookOpen,
@@ -124,16 +125,18 @@ export const DiagnosticsSettings: React.FC<DiagnosticsSettingsProps> = ({
             >
               Scan ECU
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                onLogDtcCodes(['P0106']);
-                onTriggerTestFaultPopup('P0106');
-              }}
-              className="px-2.5 py-1.5 rounded-full text-[11px] font-medium bg-white/10 hover:bg-white/20 active:scale-95 transition"
-            >
-              Test 5s Popup
-            </button>
+            {!Capacitor.isNativePlatform() && (
+              <button
+                type="button"
+                onClick={() => {
+                  onLogDtcCodes(['P0106']);
+                  onTriggerTestFaultPopup('P0106');
+                }}
+                className="px-2.5 py-1.5 rounded-full text-[11px] font-medium bg-white/10 hover:bg-white/20 active:scale-95 transition"
+              >
+                Test 5s Popup
+              </button>
+            )}
             {dtcHistory.length > 0 && (
               <button
                 type="button"
@@ -414,14 +417,16 @@ export const DiagnosticsSettings: React.FC<DiagnosticsSettingsProps> = ({
           >
             Save Alert Rules
           </button>
-          <button
-            type="button"
-            onClick={onTriggerTestOverheat}
-            className="flex items-center gap-1 rounded-2xl bg-rose-500/20 border border-rose-400/40 px-3.5 py-2.5 text-xs font-semibold text-rose-100 active:scale-95 transition"
-          >
-            <Flame className="w-3.5 h-3.5" />
-            Test Overheat
-          </button>
+          {!Capacitor.isNativePlatform() && (
+            <button
+              type="button"
+              onClick={onTriggerTestOverheat}
+              className="flex items-center gap-1 rounded-2xl bg-rose-500/20 border border-rose-400/40 px-3.5 py-2.5 text-xs font-semibold text-rose-100 active:scale-95 transition"
+            >
+              <Flame className="w-3.5 h-3.5" />
+              Test Overheat
+            </button>
+          )}
         </div>
       </Glass3DCard>
 

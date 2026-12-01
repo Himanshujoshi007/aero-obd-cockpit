@@ -359,6 +359,8 @@ class LocalDatabaseService {
   }
 
   private async seedDemoTripIfEmpty(): Promise<void> {
+    // Never seed demo/sample trips on the real Android APK
+    if (Capacitor.isNativePlatform()) return;
     const seeded = await this.getKv<boolean>('demo_seeded_v1', false);
     if (seeded) return;
 
