@@ -206,25 +206,27 @@ export class ObdConnectionManager {
             }
           }
 
-          if (cycle % 2 === 0) {
+          // Round-robin 1 secondary PID per cycle so Speed/RPM/MAP never stall
+          const slot = cycle % 9;
+          if (slot === 0) {
             const o2_1 = await this.queryPid(POLL_PIDS.O2_B1S1);
             if (o2_1) {
               const v = parseO2Voltage('4114', o2_1);
               if (v !== null) latest.o2B1S1V = v;
             }
+          } else if (slot === 1) {
             const loadRaw = await this.queryPid(POLL_PIDS.LOAD);
             if (loadRaw) {
               const ld = parseEngineLoadPct(loadRaw);
               if (ld !== null) latest.engineLoadPct = ld;
             }
+          } else if (slot === 2) {
             const thrRaw = await this.queryPid(POLL_PIDS.THROTTLE);
             if (thrRaw) {
               const thr = parseThrottlePct(thrRaw);
               if (thr !== null) latest.throttlePct = thr;
             }
-          }
-
-          if (cycle % 6 === 0) {
+          } else if (slot === 3) {
             const tempRaw = await this.queryPid(POLL_PIDS.COOLANT);
             if (tempRaw) {
               const t = parseCoolantTempC(tempRaw);
@@ -233,26 +235,31 @@ export class ObdConnectionManager {
                 latest.coolantTempC = t;
               }
             }
+          } else if (slot === 4) {
             const o2_2 = await this.queryPid(POLL_PIDS.O2_B1S2);
             if (o2_2) {
               const v2 = parseO2Voltage('4115', o2_2);
               if (v2 !== null) latest.o2B1S2V = v2;
             }
+          } else if (slot === 5) {
             const stftRaw = await this.queryPid(POLL_PIDS.STFT);
             if (stftRaw) {
               const s = parseFuelTrimPct('4106', stftRaw);
               if (s !== null) latest.stftPct = s;
             }
+          } else if (slot === 6) {
             const ltftRaw = await this.queryPid(POLL_PIDS.LTFT);
             if (ltftRaw) {
               const l = parseFuelTrimPct('4107', ltftRaw);
               if (l !== null) latest.ltftPct = l;
             }
+          } else if (slot === 7) {
             const timRaw = await this.queryPid(POLL_PIDS.TIMING);
             if (timRaw) {
               const deg = parseTimingAdvanceDeg(timRaw);
               if (deg !== null) latest.timingAdvanceDeg = deg;
             }
+          } else if (slot === 8) {
             const iatRaw = await this.queryPid(POLL_PIDS.IAT);
             if (iatRaw) {
               const iat = parseIatC(iatRaw);
@@ -263,8 +270,8 @@ export class ObdConnectionManager {
             if (v !== null) latest.voltageV = v;
           }
 
-          // Background DTC monitor every 30 cycles (~15s)
-          if (cycle > 0 && cycle % 30 === 0) {
+          // Background DTC monitor every 45 cycles (~15s)
+          if (cycle > 0 && cycle % 45 === 0) {
             const dtcRes = await ObdBluetooth.sendCommand({ command: '03' });
             const codes = parseDtcResponse(dtcRes.response);
             if (codes.length > 0) {
@@ -333,15 +340,15 @@ export class ObdConnectionManager {
 
     this.simTimer = window.setInterval(() => {
       this.simTick += 1;
-      const t = this.simTick * 0.25;
+      const t = this.simTick * 0.033;
       const profile = getProfile();
       const rules = getRules();
 
       const targetSpeed = Math.max(
         0,
-        36 + 26 * Math.sin(t * 0.16) + 12 * Math.cos(t * 0.39)
+        36 + 26 * Math.sin(t * 0.42) + 12 * Math.cos(t * 0.95)
       );
-      this.simSpeed = this.simSpeed + (targetSpeed - this.simSpeed) * 0.18;
+      this.simSpeed = this.simSpeed + (targetSpeed - this.simSpeed) * 0.06;
       const speedKmh = Math.round(this.simSpeed);
 
       const gearInfo = computeGearAndShift(speedKmh, 2200, {
@@ -353,10 +360,10 @@ export class ObdConnectionManager {
       const gearRatio = gearInfo.gear === 0 ? 1 : ratioMap[gearInfo.gear];
       const rpm = Math.min(
         6000,
-        Math.round(850 + speedKmh * 34 * gearRatio + Math.abs(Math.sin(t * 0.7)) * 320)
+        Math.round(850 + this.simSpeed * 34 * gearRatio + Math.abs(Math.sin(t * 1.4)) * 280)
       );
 
-      this.simTemp = Math.min(91, this.simTemp + 0.22);
+      this.simTemp = Math.min(91, this.simTemp + 0.015);
       const throttlePct = Math.min(
         95,
         Math.max(10, Math.round(14 + (targetSpeed - this.simSpeed) * 2.1 + (speedKmh / 90) * 42))
@@ -387,8 +394,8 @@ export class ObdConnectionManager {
         rules
       );
 
-      const distKm = (speedKmh * 0.5) / 3600;
-      const headingRad = t * 0.06;
+      const distKm = (speedKmh * 0.033) / 3600;
+      const headingRad = t * 0.12;
       this.simLat += (distKm / 111.32) * Math.cos(headingRad);
       this.simLng += (distKm / (111.32 * Math.cos((this.simLat * Math.PI) / 180))) * Math.sin(headingRad);
 
@@ -422,12 +429,12 @@ export class ObdConnectionManager {
           lng: Number(this.simLng.toFixed(6)),
           accuracyM: 5.2,
           gpsSpeedKmh: speedKmh,
-          altitudeM: 52 + Math.sin(t * 0.1) * 4,
+          altitudeM: 52 + Math.sin(t * 0.2) * 4,
           heading: ((headingRad * 180) / Math.PI) % 360,
           timestamp: now,
         }
       );
-    }, 500);
+    }, 33);
   }
 
   async readDtcCodes(): Promise<DiagnosticCode[]> {

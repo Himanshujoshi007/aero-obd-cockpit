@@ -1,29 +1,31 @@
 import type { DiagnosticCode, VehicleProfile } from '../../types/obd';
 
 export const ELM_INIT_COMMANDS = [
-  'ATZ',   // Reset adapter
-  'ATE0',  // Echo off
-  'ATL0',  // Linefeeds off
-  'ATS0',  // Spaces off
-  'ATH0',  // Headers off
-  'ATSP0', // Auto-detect protocol
+  'ATZ',    // Reset adapter
+  'ATE0',   // Echo off
+  'ATL0',   // Linefeeds off
+  'ATS0',   // Spaces off
+  'ATH0',   // Headers off
+  'ATAT2',  // Aggressive adaptive timing for lowest latency
+  'ATST0A', // Fast 40ms timeout instead of 200ms default
+  'ATSP0',  // Auto-detect protocol
 ] as const;
 
 export const POLL_PIDS = {
-  LOAD: '0104',
-  COOLANT: '0105',
-  STFT: '0106',
-  LTFT: '0107',
-  MAP: '010B',
-  RPM: '010C',
-  SPEED: '010D',
-  TIMING: '010E',
-  IAT: '010F',
-  MAF: '0110',
-  THROTTLE: '0111',
-  O2_B1S1: '0114',
-  O2_B1S2: '0115',
-  BARO: '0133',
+  LOAD: '01041',
+  COOLANT: '01051',
+  STFT: '01061',
+  LTFT: '01071',
+  MAP: '010B1',
+  RPM: '010C1',
+  SPEED: '010D1',
+  TIMING: '010E1',
+  IAT: '010F1',
+  MAF: '01101',
+  THROTTLE: '01111',
+  O2_B1S1: '01141',
+  O2_B1S2: '01151',
+  BARO: '01331',
 } as const;
 
 /**

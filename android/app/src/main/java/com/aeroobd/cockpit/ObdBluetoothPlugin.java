@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.locks.LockSupport;
 
 @CapacitorPlugin(
     name = "ObdBluetooth",
@@ -133,8 +134,8 @@ public class ObdBluetoothPlugin extends Plugin {
     @PluginMethod
     public void connect(PluginCall call) {
         String address = call.getString("address");
-        if (address == null || address.isEmpty()) {
-            call.reject("Device address is required.");
+        if (address == null || !BluetoothAdapter.checkBluetoothAddress(address)) {
+            call.reject("Valid Bluetooth MAC address is required.");
             return;
         }
 
@@ -182,9 +183,15 @@ public class ObdBluetoothPlugin extends Plugin {
 
     @PluginMethod
     public void sendCommand(PluginCall call) {
-        String command = call.getString("command");
-        if (command == null || command.isEmpty()) {
+        String rawCommand = call.getString("command");
+        if (rawCommand == null || rawCommand.trim().isEmpty()) {
             call.reject("Command is required.");
+            return;
+        }
+        // Sanitize: strip control characters to prevent command injection
+        String sanitized = rawCommand.replaceAll("[\\r\\n\\x00-\\x1F\\x7F]", "").trim();
+        if (sanitized.isEmpty() || sanitized.length() > 32) {
+            call.reject("Invalid OBD command.");
             return;
         }
 
@@ -194,25 +201,37 @@ public class ObdBluetoothPlugin extends Plugin {
                 return;
             }
             try {
-                // Drain stale bytes
+                // Drain stale bytes cleanly
+                byte[] drainBuf = new byte[256];
                 while (inputStream.available() > 0) {
-                    inputStream.read();
+                    inputStream.read(drainBuf, 0, Math.min(drainBuf.length, inputStream.available()));
                 }
-                String payload = command.trim() + "\r";
+
+                String payload = sanitized + "\r";
                 outputStream.write(payload.getBytes(StandardCharsets.US_ASCII));
                 outputStream.flush();
 
-                StringBuilder sb = new StringBuilder();
-                long deadline = System.currentTimeMillis() + 3000;
-                while (System.currentTimeMillis() < deadline) {
-                    if (inputStream.available() > 0) {
-                        int b = inputStream.read();
-                        if (b == -1) break;
-                        char c = (char) b;
-                        if (c == '>') break;
-                        sb.append(c);
+                StringBuilder sb = new StringBuilder(64);
+                byte[] readBuf = new byte[256];
+                long deadline = System.currentTimeMillis() + 1800;
+                boolean done = false;
+
+                while (!done && System.currentTimeMillis() < deadline && sb.length() < 4096) {
+                    int avail = inputStream.available();
+                    if (avail > 0) {
+                        int count = inputStream.read(readBuf, 0, Math.min(readBuf.length, avail));
+                        if (count == -1) break;
+                        for (int i = 0; i < count; i++) {
+                            char c = (char) (readBuf[i] & 0xFF);
+                            if (c == '>') {
+                                done = true;
+                                break;
+                            }
+                            sb.append(c);
+                        }
                     } else {
-                        Thread.sleep(12);
+                        // 0.25ms ultra-low-latency spin wait
+                        LockSupport.parkNanos(250_000L);
                     }
                 }
                 JSObject ret = new JSObject();

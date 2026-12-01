@@ -149,7 +149,7 @@ export const Gauge3D: React.FC<Gauge3DProps> = ({
           strokeLinecap="round"
           strokeDasharray={`${arcLength} ${circumference}`}
           animate={{ strokeDashoffset: dashOffset }}
-          transition={{ type: 'spring', stiffness: 120, damping: 18 }}
+          transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.3 }}
           transform={`rotate(${startAngle - 90} ${cx} ${cy})`}
           filter={`url(#${gradientId}-glow)`}
         />
@@ -173,7 +173,7 @@ export const Gauge3D: React.FC<Gauge3DProps> = ({
           x1={cx}
           y1={cy}
           animate={{ x2: needleX, y2: needleY }}
-          transition={{ type: 'spring', stiffness: 140, damping: 16 }}
+          transition={{ type: 'spring', stiffness: 700, damping: 36, mass: 0.25 }}
           stroke={isRedline ? '#fb7185' : coldStartFlash ? '#fde047' : '#ffffff'}
           strokeWidth="2.8"
           strokeLinecap="round"

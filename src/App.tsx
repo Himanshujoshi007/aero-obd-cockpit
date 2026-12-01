@@ -419,17 +419,8 @@ export function App() {
         };
       };
 
-      setTripA((prev) => {
-        const next = updateCounter(prev);
-        setTripB((prevB) => {
-          const nextB = updateCounter(prevB);
-          if (Math.random() < 0.2) {
-            void db.saveTripCounters({ A: next, B: nextB });
-          }
-          return nextB;
-        });
-        return next;
-      });
+      setTripA(updateCounter);
+      setTripB(updateCounter);
 
       const rec = activeTripRef.current;
       if (rec) {
@@ -473,7 +464,7 @@ export function App() {
           fuelUsedDeltaL: fuelDeltaL,
         });
 
-        if (rec.buffer.length >= 10) {
+        if (rec.buffer.length >= 25) {
           const batch = rec.buffer.splice(0, rec.buffer.length);
           void db.appendTelemetryBatch(batch);
         }

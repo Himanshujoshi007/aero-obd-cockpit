@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Download,
   Flame,
+  RefreshCw,
   Send,
   Settings2,
   ShieldAlert,
@@ -16,7 +17,13 @@ import {
 } from 'lucide-react';
 import { lookupDtcGuide } from '../data/tataNanoDtcCatalog';
 import { obdManager } from '../services/bluetooth/obdBridge';
+import {
+  checkForAppUpdate,
+  markUpdateDownloaded,
+  type AppUpdateInfo,
+} from '../services/update/appUpdater';
 import { exportFullLaptopBundle } from '../utils/exportData';
+import { APP_VERSION } from '../version';
 import type {
   AlertRules,
   ConnectionMode,
@@ -61,6 +68,22 @@ export const DiagnosticsSettings: React.FC<DiagnosticsSettingsProps> = ({
   const [terminalLogs, setTerminalLogs] = useState<string[]>([
     'ELM327 Diagnostic Console ready (Tata Nano 2013 MPFI).',
   ]);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  const handleCheckUpdate = async () => {
+    setUpdateChecking(true);
+    setUpdateError(null);
+    try {
+      const info = await checkForAppUpdate();
+      setUpdateInfo(info);
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : 'Unable to reach GitHub Releases.');
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
 
   const handleSaveProfile = () => {
     onSaveProfile(draftProfile);
@@ -528,6 +551,56 @@ export const DiagnosticsSettings: React.FC<DiagnosticsSettingsProps> = ({
             Export
           </button>
         </div>
+      </Glass3DCard>
+
+      {/* In-App OTA Update Checker */}
+      <Glass3DCard className="p-4" accentColor="emerald" interactive={false}>
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold flex items-center gap-1.5">
+              <RefreshCw className={`w-4 h-4 text-emerald-300 ${updateChecking ? 'animate-spin' : ''}`} />
+              In-App APK Update
+            </h2>
+            <p className="text-[11px] text-white/55">
+              Installed: v{APP_VERSION} • Checks GitHub Releases
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={updateChecking}
+            onClick={() => void handleCheckUpdate()}
+            className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/20 border border-emerald-400/40 text-emerald-100 disabled:opacity-50 active:scale-95 transition"
+          >
+            {updateChecking ? 'Checking…' : 'Check Updates'}
+          </button>
+        </div>
+
+        {updateError && (
+          <p className="mt-2.5 text-xs text-rose-300">{updateError}</p>
+        )}
+
+        {updateInfo && (
+          <div className="mt-3 rounded-2xl bg-white/[0.04] border border-white/10 p-3 text-xs space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-white">{updateInfo.latestName}</span>
+              <span className="text-[11px] text-white/55">{updateInfo.sizeMb}</span>
+            </div>
+            {updateInfo.publishedAt && (
+              <div className="text-[11px] text-white/50">
+                Released: {new Date(updateInfo.publishedAt).toLocaleString()}
+              </div>
+            )}
+            <a
+              href={updateInfo.apkUrl}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => markUpdateDownloaded(updateInfo.publishedAt)}
+              className="block w-full text-center rounded-xl bg-emerald-500/30 border border-emerald-400/50 py-2 font-bold text-emerald-100 hover:bg-emerald-500/40 transition"
+            >
+              Download &amp; Install Latest APK
+            </a>
+          </div>
+        )}
       </Glass3DCard>
 
       {/* Raw ELM327 Terminal */}
